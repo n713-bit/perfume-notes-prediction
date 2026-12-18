@@ -1,11 +1,10 @@
-"""Perfume Notes Prediction - improved multi-label ML application."""
+"""Perfume Notes Prediction - multi-label machine learning application."""
 from pathlib import Path
 import warnings
 
 import numpy as np
 import pandas as pd
 import streamlit as st
-from scipy.special import expit
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, precision_score, recall_score
@@ -19,16 +18,26 @@ warnings.filterwarnings("ignore", category=UserWarning)
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_PATH = APP_DIR / "perfumes_cleaned.csv"
+
 TARGETS = {
     "top_notes": "Top notes",
     "heart_notes": "Heart notes",
     "base_notes": "Base notes",
 }
+
 FEATURE_COLUMNS = [
-    "house", "concentration", "family", "secondary_family",
-    "character", "seasons", "times_of_day",
+    "house",
+    "concentration",
+    "family",
+    "secondary_family",
+    "character",
+    "seasons",
+    "times_of_day",
 ]
-MIN_LABEL_FREQUENCY = 5
+
+# A label must appear in at least this many different perfumes in the
+# training data before the model attempts to learn it.
+MIN_LABEL_FREQUENCY = 3
 RANDOM_STATE = 42
 
 
@@ -67,76 +76,149 @@ def build_target_data(df, target):
     return texts, labels
 
 
+def choose_threshold(y_valid, valid_scores, score_kind):
+    """Choose one global threshold using validation data only.
+
+    SVM decision scores are margins (not probabilities), so their threshold
+    must be searched on the margin scale rather than a probability scale.
+    """
+    if score_kind == "margin":
+        finite_scores = np.asarray(valid_scores, dtype=float).ravel()
+        finite_scores = finite_scores[np.isfinite(finite_scores)]
+        if finite_scores.size == 0:
+            return 0.0
+
+        # Candidate cutoffs cover the actual validation margin range and
+        # always include the natural zero-margin SVM decision boundary.
+        low = float(np.min(finite_scores))
+        high = float(np.max(finite_scores))
+        if np.isclose(low, high):
+            candidates = np.array([low, 0.0, high])
+        else:
+            candidates = np.unique(
+                np.concatenate(
+                    [
+                        np.linspace(low, high, 101),
+                        np.array([0.0]),
+                    ]
+                )
+            )
+    else:
+        candidates = np.linspace(0.01, 0.50, 100)
+
+    best_threshold = float(candidates[0])
+    best_score = -1.0
+    for threshold in candidates:
+        predictions = valid_scores >= threshold
+        score = f1_score(
+            y_valid, predictions, average="micro", zero_division=0
+        )
+        if score > best_score:
+            best_score = float(score)
+            best_threshold = float(threshold)
+
+    return best_threshold
+
+
+def make_estimator(target):
+    if target == "top_notes":
+        return MultinomialNB(alpha=0.05), "probability"
+    if target == "heart_notes":
+        # LogisticRegression provides probabilities, making threshold
+        # selection consistent with the other two prediction tasks.
+        return LogisticRegression(
+            C=1.0,
+            class_weight="balanced",
+            max_iter=2000,
+            solver="liblinear",
+            random_state=RANDOM_STATE,
+        ), "probability"
+    return MultinomialNB(alpha=0.5), "probability"
+
+
 def fit_target_evaluation(texts, labels, target):
     """Train/validation/test split; tune threshold on validation only."""
-    x_trainval, x_test, y_trainval, y_test = train_test_split(
-        texts, labels, test_size=0.20, random_state=RANDOM_STATE
+    if len(texts) < 12:
+        raise ValueError(
+            f"Not enough perfumes with {TARGETS[target]} labels for a "
+            "reliable train/validation/test split. Add more perfumes."
+        )
+
+    x_trainval, x_test, y_trainval, y_test_raw = train_test_split(
+        texts,
+        labels,
+        test_size=0.20,
+        random_state=RANDOM_STATE,
     )
     x_train, x_valid, y_train_raw, y_valid_raw = train_test_split(
-        x_trainval, y_trainval, test_size=0.1875, random_state=RANDOM_STATE
+        x_trainval,
+        y_trainval,
+        test_size=0.1875,
+        random_state=RANDOM_STATE,
     )
 
     frequencies = {}
     for row in y_train_raw:
         for label in set(row):
             frequencies[label] = frequencies.get(label, 0) + 1
-    classes = sorted(label for label, count in frequencies.items()
-                     if count >= MIN_LABEL_FREQUENCY)
-    if len(classes) < 2:
-        raise ValueError(f"Not enough repeated labels for {TARGETS[target]}.")
-    allowed = set(classes)
 
+    classes = sorted(
+        label
+        for label, count in frequencies.items()
+        if count >= MIN_LABEL_FREQUENCY
+    )
+    if len(classes) < 2:
+        raise ValueError(
+            f"Only {len(classes)} note labels meet the minimum frequency "
+            f"for {TARGETS[target]}. Add more perfumes with repeated notes."
+        )
+
+    allowed = set(classes)
     encoder = MultiLabelBinarizer(classes=classes)
-    y_train = encoder.fit_transform([[x for x in row if x in allowed]
-                                     for row in y_train_raw])
-    y_valid = encoder.transform([[x for x in row if x in allowed]
-                                 for row in y_valid_raw])
-    y_test = encoder.transform([[x for x in row if x in allowed]
-                                for row in y_test])
+    encoder.fit([[]])
+
+    y_train = encoder.transform(
+        [[item for item in row if item in allowed] for row in y_train_raw]
+    )
+    y_valid = encoder.transform(
+        [[item for item in row if item in allowed] for row in y_valid_raw]
+    )
+    y_test = encoder.transform(
+        [[item for item in row if item in allowed] for row in y_test_raw]
+    )
 
     vectorizer = make_vectorizer()
     x_train_vec = vectorizer.fit_transform(x_train)
     x_valid_vec = vectorizer.transform(x_valid)
     x_test_vec = vectorizer.transform(x_test)
 
-    # Chosen by validation comparisons on this dataset; not claimed to be universally best.
-    if target == "top_notes":
-        estimator = MultinomialNB(alpha=0.05)
-        score_kind = "probability_rank"
-    elif target == "heart_notes":
-        estimator = LinearSVC(C=0.5, class_weight="balanced", random_state=RANDOM_STATE)
-        score_kind = "margin_rank"
-    else:
-        estimator = MultinomialNB(alpha=0.5)
-        score_kind = "probability_rank"
-
+    estimator, score_kind = make_estimator(target)
     classifier = OneVsRestClassifier(estimator, n_jobs=-1)
     classifier.fit(x_train_vec, y_train)
 
-    if score_kind == "probability_rank":
-        valid_scores = classifier.predict_proba(x_valid_vec)
-        test_scores = classifier.predict_proba(x_test_vec)
-    else:
-        valid_scores = classifier.decision_function(x_valid_vec)
-        test_scores = classifier.decision_function(x_test_vec)
-
-    thresholds = np.linspace(0.01, 0.50, 100)
-    threshold = max(
-        thresholds,
-        key=lambda value: f1_score(
-            y_valid, valid_scores >= value, average="micro", zero_division=0
-        ),
-    )
+    valid_scores = classifier.predict_proba(x_valid_vec)
+    test_scores = classifier.predict_proba(x_test_vec)
+    threshold = choose_threshold(y_valid, valid_scores, score_kind)
     test_predictions = test_scores >= threshold
 
     metrics = {
-        "micro_f1": float(f1_score(y_test, test_predictions, average="micro", zero_division=0)),
-        "macro_f1": float(f1_score(y_test, test_predictions, average="macro", zero_division=0)),
-        "precision": float(precision_score(y_test, test_predictions, average="micro", zero_division=0)),
-        "recall": float(recall_score(y_test, test_predictions, average="micro", zero_division=0)),
+        "micro_f1": float(
+            f1_score(y_test, test_predictions, average="micro", zero_division=0)
+        ),
+        "macro_f1": float(
+            f1_score(y_test, test_predictions, average="macro", zero_division=0)
+        ),
+        "precision": float(
+            precision_score(
+                y_test, test_predictions, average="micro", zero_division=0
+            )
+        ),
+        "recall": float(
+            recall_score(y_test, test_predictions, average="micro", zero_division=0)
+        ),
         "labels": len(classes),
         "test_rows": len(x_test),
-        "threshold": float(threshold),
+        "threshold": threshold,
     }
     return metrics
 
@@ -147,32 +229,38 @@ def fit_final_model(df, target):
     for row in labels:
         for label in set(row):
             frequencies[label] = frequencies.get(label, 0) + 1
-    classes = sorted(label for label, count in frequencies.items()
-                     if count >= MIN_LABEL_FREQUENCY)
+
+    classes = sorted(
+        label
+        for label, count in frequencies.items()
+        if count >= MIN_LABEL_FREQUENCY
+    )
+    if len(classes) < 2:
+        raise ValueError(
+            f"Not enough repeated labels to train {TARGETS[target]}. "
+            "Add more perfumes with repeated notes."
+        )
+
     allowed = set(classes)
     encoder = MultiLabelBinarizer(classes=classes)
-    y = encoder.fit_transform([[x for x in row if x in allowed] for row in labels])
+    encoder.fit([[]])
+    y = encoder.transform(
+        [[item for item in row if item in allowed] for row in labels]
+    )
 
     vectorizer = make_vectorizer()
     x_vec = vectorizer.fit_transform(texts)
-    if target == "top_notes":
-        estimator = MultinomialNB(alpha=0.05)
-        score_kind = "probability_rank"
-    elif target == "heart_notes":
-        estimator = LinearSVC(C=0.5, class_weight="balanced", random_state=RANDOM_STATE)
-        score_kind = "margin_rank"
-    else:
-        estimator = MultinomialNB(alpha=0.5)
-        score_kind = "probability_rank"
+    estimator, score_kind = make_estimator(target)
     classifier = OneVsRestClassifier(estimator, n_jobs=-1)
     classifier.fit(x_vec, y)
     return vectorizer, classifier, encoder, score_kind
 
 
-@st.cache_resource(show_spinner="Checking the data and training improved models...")
+@st.cache_resource(show_spinner="Checking the data and training models...")
 def prepare_project(file_mtime):
     if not DATA_PATH.exists():
         raise FileNotFoundError("perfumes_cleaned.csv must be beside app.py.")
+
     df = pd.read_csv(DATA_PATH)
     required = FEATURE_COLUMNS + list(TARGETS.keys())
     missing = [column for column in required if column not in df.columns]
@@ -191,33 +279,39 @@ def prepare_project(file_mtime):
         texts, labels = build_target_data(df, target)
         evaluation[target] = fit_target_evaluation(texts, labels, target)
         final_models[target] = fit_final_model(df, target)
+
     return df, evaluation, final_models
 
 
 def ranked_predictions(record, models, limit=5):
     row_text = make_text(pd.Series(record))
     results = {}
+
     for target, (vectorizer, classifier, encoder, score_kind) in models.items():
         vector = vectorizer.transform([row_text])
-        if score_kind == "probability_rank":
-            scores = classifier.predict_proba(vector)[0]
-        else:
-            # Sigmoid is used only to make a readable 0-1 ranking bar; not a calibrated probability.
-            scores = expit(classifier.decision_function(vector)[0])
+        scores = classifier.predict_proba(vector)[0]
         order = np.argsort(scores)[::-1][:limit]
-        results[target] = [(str(encoder.classes_[i]), float(scores[i])) for i in order]
+        results[target] = [
+            (str(encoder.classes_[index]), float(scores[index]))
+            for index in order
+        ]
+
     return results
 
 
-st.set_page_config(page_title="Perfume Notes Prediction", page_icon="🌸", layout="wide")
+st.set_page_config(
+    page_title="Perfume Notes Prediction",
+    page_icon="🌸",
+    layout="wide",
+)
 st.title("🌸 Perfume Notes Prediction")
 st.write(
     "Predict likely top, heart, and base notes from perfume characteristics "
     "using multi-label machine learning."
 )
 st.caption(
-    "Scores are ranking indicators, not guaranteed probabilities or confirmed ingredients. "
-    "Performance depends on the coverage and quality of the dataset."
+    "Scores are ranking indicators, not guaranteed probabilities or confirmed "
+    "ingredients. Performance depends on dataset size and quality."
 )
 
 try:
@@ -231,43 +325,79 @@ with st.sidebar:
     st.metric("Perfumes in dataset", f"{len(data):,}")
     st.metric("Prediction tasks", "3")
     st.write("Models are trained from the included CSV when the app starts.")
-    st.caption("Rare note labels occurring fewer than 5 times in the training data are excluded from that model.")
+    st.caption(
+        f"Notes appearing in fewer than {MIN_LABEL_FREQUENCY} perfumes "
+        "are excluded from the corresponding model."
+    )
 
 st.subheader("Enter perfume characteristics")
 col1, col2 = st.columns(2)
+
 with col1:
-    house = st.text_input("Perfume house / brand", placeholder="e.g. Yves Saint Laurent")
+    house = st.text_input(
+        "Perfume house / brand",
+        placeholder="e.g. Yves Saint Laurent",
+    )
     concentration = st.selectbox(
         "Concentration",
-        ["Not specified", "eau-de-parfum", "eau-de-toilette", "parfum", "eau-de-cologne", "extrait", "Other"],
+        [
+            "Not specified",
+            "eau-de-parfum",
+            "eau-de-toilette",
+            "parfum",
+            "eau-de-cologne",
+            "extrait",
+            "Other",
+        ],
     )
     family = st.text_input("Main family", placeholder="e.g. Floral")
-    secondary_family = st.text_input("Secondary family (optional)", placeholder="e.g. Woody")
+    secondary_family = st.text_input(
+        "Secondary family (optional)",
+        placeholder="e.g. Woody",
+    )
+
 with col2:
-    character = st.text_input("Character", placeholder="e.g. floral; sweet; fresh")
-    seasons = st.multiselect("Suitable seasons", ["spring", "summer", "autumn", "winter"])
-    times_of_day = st.multiselect("Suitable time", ["day", "evening", "night"])
+    character = st.text_input(
+        "Character",
+        placeholder="e.g. floral; sweet; fresh",
+    )
+    seasons = st.multiselect(
+        "Suitable seasons",
+        ["spring", "summer", "autumn", "winter"],
+    )
+    times_of_day = st.multiselect(
+        "Suitable time",
+        ["day", "evening", "night"],
+    )
 
 if st.button("Predict perfume notes", type="primary", use_container_width=True):
     record = {
         "house": house,
-        "concentration": "" if concentration == "Not specified" else concentration,
+        "concentration": (
+            "" if concentration == "Not specified" else concentration
+        ),
         "family": family,
         "secondary_family": secondary_family,
-        "character": "; ".join(part.strip() for part in character.split(";") if part.strip()),
+        "character": "; ".join(
+            part.strip() for part in character.split(";") if part.strip()
+        ),
         "seasons": "; ".join(seasons),
         "times_of_day": "; ".join(times_of_day),
     }
+
     if not any(str(value).strip() for value in record.values()):
         st.warning("Please enter at least one perfume characteristic.")
     else:
         predictions = ranked_predictions(record, models, limit=5)
         st.subheader("Predicted notes")
         result_cols = st.columns(3)
+
         for col, (target, title) in zip(result_cols, TARGETS.items()):
             with col:
                 st.markdown(f"**{title}**")
-                for rank, (label, score) in enumerate(predictions[target], start=1):
+                for rank, (label, score) in enumerate(
+                    predictions[target], start=1
+                ):
                     st.write(f"{rank}. {label}")
                     st.progress(min(max(score, 0.0), 1.0))
                     st.caption(f"Ranking score: {score:.3f}")
@@ -275,40 +405,51 @@ if st.button("Predict perfume notes", type="primary", use_container_width=True):
 st.divider()
 st.subheader("Model evaluation")
 st.write(
-    "A 20% test set is kept separate. Model settings and decision thresholds are selected "
-    "using a validation subset of the remaining training data."
+    "A 20% test set is kept separate. Model metrics are calculated on that "
+    "test set; the validation subset is used to select the prediction threshold."
 )
+
 eval_cols = st.columns(3)
 for col, (target, title) in zip(eval_cols, TARGETS.items()):
     with col:
         st.markdown(f"**{title}**")
         st.metric("Micro-F1", f"{evaluation[target]['micro_f1']:.3f}")
-        st.caption(f"Precision: {evaluation[target]['precision']:.3f} | Recall: {evaluation[target]['recall']:.3f}")
+        st.caption(
+            f"Precision: {evaluation[target]['precision']:.3f} | "
+            f"Recall: {evaluation[target]['recall']:.3f}"
+        )
         st.caption(f"Macro-F1: {evaluation[target]['macro_f1']:.3f}")
-        st.caption(f"{evaluation[target]['labels']} labels evaluated")
+        st.caption(
+            f"{evaluation[target]['labels']} labels evaluated "
+            f"on {evaluation[target]['test_rows']} test perfumes"
+        )
 
 with st.expander("About this project and evaluation"):
     st.markdown(
-        """
-        **Problem:** predict likely note labels in three separate groups: top, heart, and base.
+        f"""
+        **Problem:** predict likely note labels in three separate groups:
+        top, heart, and base.
 
-        **Input features:** perfume house, concentration, fragrance family, secondary family,
-        character, seasons, and time of day.
+        **Input features:** perfume house, concentration, fragrance family,
+        secondary family, character, seasons, and time of day.
 
-        **Models:** TF-IDF text features with Multinomial Naive Bayes for top and base notes,
-        and One-vs-Rest Linear SVM for heart notes. These choices were compared on a validation
-        subset of this dataset.
+        **Models:** TF-IDF text features with One-vs-Rest classifiers.
+        Multinomial Naive Bayes is used for top and base notes, while
+        Logistic Regression is used for heart notes.
 
-        **Leakage prevention:** existing note columns, combined notes, perfume descriptions,
-        perfume names, and URLs are not used as input features.
+        **Leakage prevention:** existing note columns, combined notes,
+        perfume descriptions, perfume names, and URLs are not used as input
+        features.
 
-        **Evaluation:** thresholds are selected on validation data only; final reported scores
-        are calculated on a separate held-out test split. Micro-F1, Macro-F1, precision, and
-        recall are reported because multi-label prediction is not adequately described by
-        ordinary single-label accuracy.
+        **Evaluation:** thresholds are selected using validation data only.
+        Final scores are calculated on a separate held-out test split.
+        Micro-F1, Macro-F1, precision, and recall are reported.
 
-        **Limitations:** the dataset contains 1,479 perfumes and note frequencies are imbalanced.
-        Rare labels are excluded from each model when they occur fewer than five times in its
-        training data. Higher scores cannot be guaranteed without more representative labeled data.
+        **Current dataset size:** {len(data)} perfumes.
+
+        **Limitations:** a small dataset can produce unstable evaluation
+        results. Notes occurring fewer than {MIN_LABEL_FREQUENCY} times are
+        excluded from the corresponding model. Better performance requires
+        more representative, accurately labeled perfume records.
         """
     )
