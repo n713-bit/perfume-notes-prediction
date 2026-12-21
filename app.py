@@ -415,6 +415,11 @@ st.sidebar.markdown(
     unsafe_allow_html=True,
 )
 st.sidebar.caption("FRAGRANCE INTELLIGENCE")
+def go_to_predict():
+    # Streamlit runs this callback before rebuilding the page widgets.
+    st.session_state["nav_page"] = "Predict Notes"
+
+
 page = st.sidebar.radio(
     "EXPLORE",
     ["Home", "Predict Notes", "Dataset Insights", "Model Evaluation", "About"],
@@ -442,9 +447,11 @@ if page == "Home":
             """,
             unsafe_allow_html=True,
         )
-        if st.button("EXPLORE FRAGRANCE ANALYSIS  →", use_container_width=True):
-            st.session_state["nav_page"] = "Predict Notes"
-            st.rerun()
+        st.button(
+            "EXPLORE FRAGRANCE ANALYSIS  →",
+            use_container_width=True,
+            on_click=go_to_predict,
+        )
     with right:
         st.markdown(
             """
