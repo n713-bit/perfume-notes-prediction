@@ -14,7 +14,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import f1_score, precision_score, recall_score
 
 # ============================================================
-# OLFACTIQ | Fragrance Intelligence
+# OLFACTIQ | Luxury Fragrance Intelligence
 # ============================================================
 APP_DIR = Path(__file__).resolve().parent
 DATA_PATH = APP_DIR / "perfumes_cleaned.csv"
@@ -34,38 +34,175 @@ MAX_PREDICTIONS = 5
 
 st.set_page_config(
     page_title="OLFACTIQ | Fragrance Intelligence",
-    page_icon="🌿",
+    page_icon="✦",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
+# ----------------------------- Luxury theme -----------------------------
 st.markdown(
     """
     <style>
-    .main-title {
-        font-size: 2.3rem;
-        font-weight: 800;
-        letter-spacing: .04em;
-        margin-bottom: .15rem;
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+
+    :root {
+        --gold: #c5a46d;
+        --gold-light: #e4cfaa;
+        --ink: #11110f;
+        --panel: #1b1a17;
+        --muted: #aaa49a;
+        --cream: #f2eee6;
     }
-    .subtle {
-        color: #99999f;
-        font-size: .95rem;
-        margin-bottom: 1.2rem;
+
+    .stApp {
+        background:
+            radial-gradient(ellipse at 82% 2%, rgba(143, 108, 55, .13), transparent 32%),
+            linear-gradient(180deg, #11110f 0%, #151410 100%);
+        color: var(--cream);
+        font-family: 'DM Sans', sans-serif;
+    }
+    [data-testid="stHeader"] { background: rgba(17,17,15,.88); }
+    [data-testid="stSidebar"] {
+        background: #171612;
+        border-right: 1px solid rgba(197,164,109,.18);
+    }
+    [data-testid="stSidebar"] * { color: #e9e2d6; }
+    .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1180px; }
+
+    h1, h2, h3, .serif {
+        font-family: 'Playfair Display', Georgia, serif !important;
+        color: #f2eee6;
+        letter-spacing: -.02em;
+    }
+    p, label, [data-testid="stMarkdownContainer"] { color: #ddd6ca; }
+    .brand-mark {
+        color: var(--gold-light);
+        font-family: 'DM Sans', sans-serif;
+        font-size: .82rem;
+        font-weight: 700;
+        letter-spacing: .34em;
+        text-transform: uppercase;
+    }
+    .eyebrow {
+        color: var(--gold);
+        font-size: .68rem;
+        font-weight: 700;
+        letter-spacing: .25em;
+        text-transform: uppercase;
+        margin-bottom: .8rem;
+    }
+    .hero {
+        border: 1px solid rgba(197,164,109,.28);
+        border-radius: 22px;
+        padding: clamp(1.5rem, 4vw, 3.2rem);
+        background:
+            radial-gradient(circle at 80% 40%, rgba(197,164,109,.15), transparent 30%),
+            linear-gradient(120deg, rgba(40,36,28,.98), rgba(22,21,18,.98));
+        min-height: 300px;
+        margin: .8rem 0 1.8rem 0;
+        position: relative;
+        overflow: hidden;
+    }
+    .hero-title {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: clamp(2.6rem, 6vw, 4.8rem);
+        line-height: 1.02;
+        color: #f5efe4;
+        margin: .35rem 0 1rem 0;
+    }
+    .hero-title span { color: var(--gold-light); }
+    .hero-copy { color: #c4bcae; max-width: 570px; line-height: 1.8; }
+    .hero-rule {
+        width: 74px; height: 2px; background: var(--gold);
+        margin: 1.2rem 0;
+    }
+    .bottle-stage {
+        min-height: 235px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(ellipse, rgba(197,164,109,.19), transparent 66%);
+    }
+    .bottle {
+        width: 112px; height: 158px; position: relative;
+        border: 1px solid rgba(232,207,160,.7);
+        border-radius: 15px 15px 22px 22px;
+        background: linear-gradient(110deg, rgba(222,190,130,.28), rgba(85,63,34,.65), rgba(225,197,148,.2));
+        box-shadow: 0 22px 50px rgba(0,0,0,.45), inset 0 0 22px rgba(255,230,180,.12);
+    }
+    .bottle:before {
+        content: ''; position: absolute; width: 42px; height: 23px;
+        left: 34px; top: -24px; border: 1px solid #b99a66;
+        border-bottom: 0; background: linear-gradient(90deg,#4c3a20,#b99a66,#4c3a20);
+        border-radius: 5px 5px 0 0;
+    }
+    .bottle:after {
+        content: 'O'; position: absolute; left: 0; right: 0; top: 54px;
+        text-align: center; color: #e4cfaa; font-family: Georgia,serif;
+        font-size: 31px; letter-spacing: .08em;
+    }
+    .bottle-label {
+        position: absolute; left: 12px; right: 12px; bottom: 24px;
+        border-top: 1px solid rgba(228,207,170,.5);
+    }
+
+    .section-kicker {
+        color: var(--gold); font-size: .68rem; font-weight: 700;
+        letter-spacing: .22em; text-transform: uppercase;
+    }
+    .info-card {
+        background: linear-gradient(145deg, #211f1a, #191815);
+        border: 1px solid rgba(197,164,109,.2);
+        border-radius: 16px; padding: 1.15rem 1.25rem;
+        min-height: 112px;
+    }
+    .info-number {
+        color: var(--gold-light); font-family: 'Playfair Display', Georgia, serif;
+        font-size: 2rem; margin-top: .25rem;
+    }
+    .info-label { color: #aaa49a; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; }
+    .note-card {
+        background: #211f1a; border: 1px solid rgba(197,164,109,.24);
+        border-radius: 14px; padding: 1rem; min-height: 120px;
+    }
+    .note-card h3 { color: var(--gold-light); font-size: 1.15rem; margin: 0 0 .4rem 0; }
+    div[data-testid="stForm"] {
+        background: #1b1a17; border: 1px solid rgba(197,164,109,.23);
+        border-radius: 18px; padding: 1.25rem;
+    }
+    div[data-baseweb="select"] > div, div[data-baseweb="input"] > div,
+    textarea {
+        background: #26241f !important; border-color: #51483a !important;
+        border-radius: 10px !important; color: #f2eee6 !important;
+    }
+    .stButton > button, div[data-testid="stFormSubmitButton"] > button {
+        background: linear-gradient(100deg, #c5a46d, #e0c99f) !important;
+        color: #17140f !important; border: 0 !important;
+        border-radius: 10px !important; font-weight: 700 !important;
+        min-height: 2.8rem;
+    }
+    .stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
+        border: 1px solid #f0dfbd !important; color: #111 !important;
     }
     div[data-testid="stMetric"] {
-        background: rgba(160, 135, 90, .08);
-        border: 1px solid rgba(160, 135, 90, .20);
-        padding: 14px;
-        border-radius: 12px;
+        background: #201e19; border: 1px solid rgba(197,164,109,.2);
+        padding: 14px; border-radius: 14px;
+    }
+    div[data-testid="stMetric"] label { color: #aaa49a !important; }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] { color: #e4cfaa !important; }
+    hr { border-color: rgba(197,164,109,.2) !important; }
+    .footer {
+        color: #827b70; text-align: center; font-size: .75rem;
+        letter-spacing: .08em; padding-top: 1rem;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-
+# ----------------------------- Data helpers -----------------------------
 def split_labels(value):
-    """Convert a separated notes cell into a clean list."""
     if pd.isna(value):
         return []
     parts = re.split(r"[;|,\n]+", str(value))
@@ -92,7 +229,6 @@ def load_data(path_string, modified_time):
 
     for column in FEATURES:
         data[column] = data[column].apply(clean_value)
-
     for target in TARGETS:
         data[target] = data[target].apply(split_labels)
 
@@ -106,8 +242,7 @@ def load_data(path_string, modified_time):
     ].reset_index(drop=True)
 
     if data.empty:
-        raise ValueError("The dataset contains no usable perfume-note records.")
-
+        raise ValueError("The dataset contains no usable perfume records.")
     return data
 
 
@@ -132,14 +267,11 @@ def make_vectorizer():
 
 
 def train_one_target(texts, label_rows):
-    frequency = Counter(
-        label for row in label_rows for label in set(row)
-    )
+    frequency = Counter(label for row in label_rows for label in set(row))
     classes = sorted(
         label for label, count in frequency.items()
         if count >= MIN_LABEL_FREQUENCY
     )
-
     if len(classes) < 2:
         return None
 
@@ -148,18 +280,14 @@ def train_one_target(texts, label_rows):
         [label for label in row if label in allowed]
         for row in label_rows
     ]
-
     encoder = MultiLabelBinarizer(classes=classes)
     y = encoder.fit_transform(filtered_rows)
 
     vectorizer = make_vectorizer()
     x = vectorizer.fit_transform(texts)
-
     classifier = OneVsRestClassifier(
         LogisticRegression(
-            max_iter=2000,
-            class_weight="balanced",
-            solver="liblinear",
+            max_iter=2000, class_weight="balanced", solver="liblinear"
         )
     )
     classifier.fit(x, y)
@@ -175,16 +303,15 @@ def train_one_target(texts, label_rows):
 @st.cache_resource
 def train_all_models(texts_tuple, target_data):
     texts = list(texts_tuple)
-    models = {}
-    for target in TARGETS:
-        models[target] = train_one_target(texts, target_data[target])
-    return models
+    return {
+        target: train_one_target(texts, target_data[target])
+        for target in TARGETS
+    }
 
 
 def predict_for_target(model_info, input_text):
     if model_info is None:
         return []
-
     x = model_info["vectorizer"].transform([input_text])
     scores = model_info["classifier"].predict_proba(x)[0]
     ranked = sorted(
@@ -196,17 +323,12 @@ def predict_for_target(model_info, input_text):
 
 
 def evaluate_target(data, label_rows):
-    """Evaluate one target on a held-out test set."""
     usable = [index for index, row in enumerate(label_rows) if row]
     if len(usable) < 20:
         return None
 
     rows = [label_rows[index] for index in usable]
-    texts = [
-        build_text(data.iloc[index])
-        for index in usable
-    ]
-
+    texts = [build_text(data.iloc[index]) for index in usable]
     indices = np.arange(len(rows))
     train_ids, test_ids = train_test_split(
         indices, test_size=0.25, random_state=RANDOM_STATE
@@ -217,9 +339,7 @@ def evaluate_target(data, label_rows):
     train_texts = [texts[index] for index in train_ids]
     test_texts = [texts[index] for index in test_ids]
 
-    frequency = Counter(
-        label for row in train_rows for label in set(row)
-    )
+    frequency = Counter(label for row in train_rows for label in set(row))
     classes = sorted(
         label for label, count in frequency.items()
         if count >= MIN_LABEL_FREQUENCY
@@ -230,23 +350,18 @@ def evaluate_target(data, label_rows):
     allowed = set(classes)
     encoder = MultiLabelBinarizer(classes=classes)
     y_train = encoder.fit_transform([
-        [label for label in row if label in allowed]
-        for row in train_rows
+        [label for label in row if label in allowed] for row in train_rows
     ])
     y_test = encoder.transform([
-        [label for label in row if label in allowed]
-        for row in test_rows
+        [label for label in row if label in allowed] for row in test_rows
     ])
 
     vectorizer = make_vectorizer()
     x_train = vectorizer.fit_transform(train_texts)
     x_test = vectorizer.transform(test_texts)
-
     classifier = OneVsRestClassifier(
         LogisticRegression(
-            max_iter=2000,
-            class_weight="balanced",
-            solver="liblinear",
+            max_iter=2000, class_weight="balanced", solver="liblinear"
         )
     )
     classifier.fit(x_train, y_train)
@@ -267,16 +382,10 @@ def evaluate_target(data, label_rows):
     }
 
 
-# ============================================================
-# Load dataset and train prediction models
-# ============================================================
+# ----------------------------- Load app data -----------------------------
+st.markdown('<div class="brand-mark">✦ &nbsp; OLFACTIQ</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="main-title">OLFACTIQ</div>',
-    unsafe_allow_html=True,
-)
-st.markdown(
-    '<div class="subtle">Fragrance Intelligence · '
-    'AI-Powered Fragrance Analysis & Prediction</div>',
+    '<div class="subtle">FRAGRANCE INTELLIGENCE · MACHINE LEARNING</div>',
     unsafe_allow_html=True,
 )
 
@@ -294,34 +403,97 @@ except Exception as error:
     st.stop()
 
 data["feature_text"] = data.apply(build_text, axis=1)
-
-with st.spinner("Preparing the fragrance prediction models..."):
+with st.spinner("Preparing the fragrance intelligence models..."):
     models = train_all_models(
         tuple(data["feature_text"].tolist()),
         {target: data[target].tolist() for target in TARGETS},
     )
 
-# ============================================================
-# Navigation
-# ============================================================
-st.sidebar.title("OLFACTIQ")
-st.sidebar.caption("Fragrance Intelligence")
+# ----------------------------- Navigation -----------------------------
+st.sidebar.markdown(
+    '<div class="brand-mark" style="font-size:1rem">✦ OLFACTIQ</div>',
+    unsafe_allow_html=True,
+)
+st.sidebar.caption("FRAGRANCE INTELLIGENCE")
 page = st.sidebar.radio(
-    "Navigation",
-    ["Predict Notes", "Dataset Analysis", "Model Evaluation", "About"],
+    "EXPLORE",
+    ["Home", "Predict Notes", "Dataset Insights", "Model Evaluation", "About"],
+    key="nav_page",
 )
 st.sidebar.divider()
-st.sidebar.caption(f"Dataset records: {len(data):,}")
+st.sidebar.caption(f"{len(data):,} fragrance records")
+st.sidebar.caption("AI-powered note discovery")
 
-# ============================================================
-# Predict Notes
-# ============================================================
-if page == "Predict Notes":
-    st.header("Fragrance Note Prediction")
-    st.write(
-        "Enter the perfume characteristics to discover the most likely "
-        "top, heart, and base notes."
-    )
+# ----------------------------- Home -----------------------------
+if page == "Home":
+    left, right = st.columns([1.45, 1], vertical_alignment="center")
+    with left:
+        st.markdown(
+            """
+            <div class="hero">
+              <div class="eyebrow">THE ART & SCIENCE OF PERFUME</div>
+              <div class="hero-title">Discover the<br><span>Science of Scent.</span></div>
+              <div class="hero-rule"></div>
+              <div class="hero-copy">
+                Explore fragrance families and uncover the notes behind every
+                scent with machine-learning-powered predictions.
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("EXPLORE FRAGRANCE ANALYSIS  →", use_container_width=True):
+            st.session_state["nav_page"] = "Predict Notes"
+            st.rerun()
+    with right:
+        st.markdown(
+            """
+            <div class="bottle-stage">
+              <div class="bottle"><div class="bottle-label"></div></div>
+            </div>
+            <div style="text-align:center;color:#bda477;letter-spacing:.3em;
+                        font-size:.65rem;margin-top:-.2rem">
+              OLFACTIQ · EST. IN INTELLIGENCE
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="section-kicker">THE COLLECTION</div>', unsafe_allow_html=True)
+    st.subheader("A world of fragrance, understood.")
+    a, b, c = st.columns(3)
+    for column, number, label in [
+        (a, f"{len(data):,}", "PERFUME RECORDS"),
+        (b, "03", "PREDICTION GROUPS"),
+        (c, "AI", "MACHINE LEARNING"),
+    ]:
+        with column:
+            st.markdown(
+                f'<div class="info-card"><div class="info-label">{label}</div>'
+                f'<div class="info-number">{number}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.write("")
+    card1, card2, card3 = st.columns(3)
+    for column, title, description in [
+        (card1, "Discover", "Explore perfume characteristics and fragrance families."),
+        (card2, "Predict", "Estimate top, heart, and base notes with machine learning."),
+        (card3, "Understand", "Explore dataset patterns and model evaluation results."),
+    ]:
+        with column:
+            st.markdown(
+                f'<div class="note-card"><h3>{title}</h3>'
+                f'<div style="color:#b8b0a4;font-size:.9rem;line-height:1.6">'
+                f'{description}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+# ----------------------------- Predict -----------------------------
+elif page == "Predict Notes":
+    st.markdown('<div class="section-kicker">PERSONAL FRAGRANCE EXPLORER</div>', unsafe_allow_html=True)
+    st.title("Fragrance Analysis")
+    st.write("Enter the available characteristics to discover the most likely fragrance notes.")
 
     def get_options(column):
         values = sorted({
@@ -332,210 +504,156 @@ if page == "Predict Notes":
 
     with st.form("perfume_prediction_form"):
         left, right = st.columns(2)
-
         with left:
-            house = st.selectbox(
-                "Perfume House / Brand", get_options("house")
-            )
-            concentration = st.selectbox(
-                "Concentration", get_options("concentration")
-            )
-            family = st.selectbox(
-                "Main Fragrance Family", get_options("family")
-            )
-            secondary_family = st.selectbox(
-                "Secondary Family", get_options("secondary_family")
-            )
-
+            house = st.selectbox("Perfume House / Brand", get_options("house"))
+            concentration = st.selectbox("Concentration", get_options("concentration"))
+            family = st.selectbox("Main Fragrance Family", get_options("family"))
+            secondary_family = st.selectbox("Secondary Family", get_options("secondary_family"))
         with right:
             character = st.text_input(
-                "Scent Character",
-                placeholder="e.g. fresh; woody; sweet",
+                "Scent Character", placeholder="e.g. fresh; woody; sweet"
             )
             seasons = st.multiselect(
-                "Suitable Seasons",
-                ["spring", "summer", "autumn", "winter"],
+                "Suitable Seasons", ["spring", "summer", "autumn", "winter"]
             )
             times = st.multiselect(
-                "Time of Day",
-                ["day", "evening", "night"],
+                "Time of Day", ["day", "evening", "night"]
             )
-
         submitted = st.form_submit_button(
-            "Predict Fragrance Notes",
-            type="primary",
-            use_container_width=True,
+            "✦  PREDICT FRAGRANCE NOTES", type="primary", use_container_width=True
         )
 
     if submitted:
         user_features = {
             "house": "" if house == "Not specified" else house,
-            "concentration": (
-                "" if concentration == "Not specified" else concentration
-            ),
+            "concentration": "" if concentration == "Not specified" else concentration,
             "family": "" if family == "Not specified" else family,
-            "secondary_family": (
-                "" if secondary_family == "Not specified"
-                else secondary_family
-            ),
+            "secondary_family": "" if secondary_family == "Not specified" else secondary_family,
             "character": character,
             "seasons": "; ".join(seasons),
             "times_of_day": "; ".join(times),
         }
         input_text = build_text(user_features)
-
         if not input_text.strip():
-            st.warning("Please enter at least one perfume characteristic.")
+            st.warning("Please enter at least one fragrance characteristic.")
         else:
-            st.subheader("Prediction Results")
+            st.markdown('<div class="section-kicker">YOUR PREDICTION</div>', unsafe_allow_html=True)
+            st.subheader("The fragrance note profile")
             result_columns = st.columns(3)
-
             for column, target in zip(result_columns, TARGETS):
                 with column:
-                    st.markdown(f"### {TARGETS[target]}")
+                    st.markdown(
+                        f'<div class="note-card"><h3>{TARGETS[target]}</h3></div>',
+                        unsafe_allow_html=True,
+                    )
                     results = predict_for_target(models[target], input_text)
-
                     if not results:
-                        st.info(
-                            "There are not enough repeated examples "
-                            "to train this prediction model."
-                        )
+                        st.info("Not enough repeated examples to train this model.")
                     else:
                         for rank, (note, score) in enumerate(results, start=1):
                             st.write(f"**{rank}. {note}**")
                             st.progress(float(np.clip(score, 0, 1)))
                             st.caption(f"Model score: {score:.1%}")
-
             st.info(
-                "These results are machine-learning estimates based on the "
-                "dataset. They are not a laboratory analysis or a guaranteed "
-                "list of a perfume's ingredients."
+                "These results are machine-learning estimates based on the dataset. "
+                "They are not a laboratory analysis or a guaranteed list of ingredients."
             )
 
-# ============================================================
-# Dataset Analysis
-# ============================================================
-elif page == "Dataset Analysis":
-    st.header("Dataset Analysis")
-
-    total = len(data)
-    houses = data["house"].nunique()
-    families = data["family"].nunique()
-
+# ----------------------------- Dataset insights -----------------------------
+elif page == "Dataset Insights":
+    st.markdown('<div class="section-kicker">INSIDE THE DATA</div>', unsafe_allow_html=True)
+    st.title("Dataset Insights")
     first, second, third = st.columns(3)
-    first.metric("Perfume Records", f"{total:,}")
-    second.metric("Perfume Houses", f"{houses:,}")
-    third.metric("Fragrance Families", f"{families:,}")
+    first.metric("Perfume Records", f"{len(data):,}")
+    second.metric("Perfume Houses", f"{data['house'].nunique():,}")
+    third.metric("Fragrance Families", f"{data['family'].nunique():,}")
 
-    st.subheader("Records by Fragrance Family")
+    st.subheader("Fragrance families")
     family_counts = (
-        data["family"]
-        .replace("", "Not specified")
-        .value_counts()
-        .head(12)
+        data["family"].replace("", "Not specified").value_counts().head(12)
     )
     st.bar_chart(family_counts)
 
     target_choice = st.selectbox(
-        "Explore the most frequent notes",
+        "Explore note frequency",
         list(TARGETS),
         format_func=lambda key: TARGETS[key],
     )
-    note_counts = Counter(
-        note for row in data[target_choice] for note in row
-    )
-    top_notes = (
-        pd.Series(dict(note_counts))
-        .sort_values(ascending=False)
-        .head(15)
-    )
-
+    note_counts = Counter(note for row in data[target_choice] for note in row)
+    top_notes = pd.Series(dict(note_counts)).sort_values(ascending=False).head(15)
     if not top_notes.empty:
-        st.subheader(f"Most Frequent {TARGETS[target_choice]}")
+        st.subheader(f"Most frequent {TARGETS[target_choice].lower()}")
         st.bar_chart(top_notes)
     else:
         st.info("No note data is available for this group.")
 
-    with st.expander("View Dataset Sample"):
+    with st.expander("Preview dataset records"):
         visible = data.drop(columns=["feature_text"]).copy()
         for target in TARGETS:
-            visible[target] = visible[target].apply(
-                lambda values: "; ".join(values)
-            )
+            visible[target] = visible[target].apply(lambda values: "; ".join(values))
         st.dataframe(visible.head(100), use_container_width=True)
 
-# ============================================================
-# Model Evaluation
-# ============================================================
+# ----------------------------- Model evaluation -----------------------------
 elif page == "Model Evaluation":
-    st.header("Model Evaluation")
+    st.markdown('<div class="section-kicker">MODEL PERFORMANCE</div>', unsafe_allow_html=True)
+    st.title("Model Evaluation")
     st.write(
-        "The model is evaluated using a separate test set. Labels that "
-        "appear fewer than three times in the training data are excluded "
-        "from that target's evaluation."
+        "Evaluate the prediction models on a held-out test set. "
+        "Rare labels with fewer than three training examples are excluded."
     )
-
-    if st.button("Run Evaluation", type="primary"):
+    if st.button("RUN MODEL EVALUATION", type="primary"):
         metric_columns = st.columns(3)
-
         for column, target in zip(metric_columns, TARGETS):
             with column:
                 with st.spinner(f"Evaluating {TARGETS[target]}..."):
                     result = evaluate_target(data, data[target].tolist())
-
                 st.markdown(f"### {TARGETS[target]}")
-
                 if result is None:
-                    st.warning(
-                        "There is not enough data or repeated labels "
-                        "for a useful evaluation."
-                    )
+                    st.warning("Not enough data or repeated labels for evaluation.")
                 else:
                     st.metric("Micro-F1", f"{result['micro_f1']:.3f}")
-                    st.write(
-                        f"Precision: {result['micro_precision']:.3f}"
-                    )
+                    st.write(f"Precision: {result['micro_precision']:.3f}")
                     st.write(f"Recall: {result['micro_recall']:.3f}")
                     st.caption(
-                        f"Test records: {result['test_rows']} | "
+                        f"Test records: {result['test_rows']} · "
                         f"Evaluated labels: {result['evaluated_labels']}"
                     )
-
     st.caption(
-        "Scores depend on dataset size and label distribution. "
+        "Evaluation scores depend on dataset size and label distribution. "
         "They do not guarantee the accuracy of every new prediction."
     )
 
-# ============================================================
-# About
-# ============================================================
+# ----------------------------- About -----------------------------
 else:
-    st.header("About OLFACTIQ")
+    st.markdown('<div class="section-kicker">THE PROJECT</div>', unsafe_allow_html=True)
+    st.title("About OLFACTIQ")
     st.write(
         """
-        **OLFACTIQ – Fragrance Intelligence** is an artificial intelligence
-        project that predicts likely perfume note groups from fragrance
-        characteristics.
+        **OLFACTIQ** is an AI-powered fragrance intelligence project that
+        explores perfume characteristics and predicts likely fragrance notes.
 
-        **Prediction Groups**
-        - **Top Notes:** the first notes noticed after applying a perfume.
+        **The three prediction groups**
+        - **Top Notes:** the first impression of a fragrance.
         - **Heart Notes:** the central character that develops after the opening.
         - **Base Notes:** the deeper notes that form the lasting impression.
 
-        **Machine-Learning Workflow**
+        **How it works**
         1. Load and validate the cleaned perfume dataset.
-        2. Convert perfume characteristics into text features.
+        2. Convert fragrance characteristics into text features.
         3. Transform text into numerical TF-IDF vectors.
         4. Train One-vs-Rest Logistic Regression models.
         5. Rank likely notes and evaluate model performance.
 
-        **Limitation:** Predictions are estimates based on patterns in the
-        available dataset. They are not guaranteed to match a perfume's
+        **Important:** Predictions are estimates based on patterns in the
+        supplied dataset. They are not guaranteed to match a perfume's
         official formula.
         """
     )
     st.write(f"**Dataset records:** {len(data):,}")
     st.write("**Input features:** " + ", ".join(FEATURES))
 
-st.divider()
-st.caption("OLFACTIQ | Fragrance Intelligence · Python · Streamlit · Machine Learning")
+st.markdown(
+    '<div class="footer">OLFACTIQ &nbsp;·&nbsp; FRAGRANCE INTELLIGENCE '
+    '&nbsp;·&nbsp; PYTHON / STREAMLIT / MACHINE LEARNING</div>',
+    unsafe_allow_html=True,
+)
